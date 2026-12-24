@@ -1,0 +1,32 @@
+name: scratch windows installer e2e
+on:
+  push:
+    branches: [nwparker/windows-installer-loc-e2e-scratch]
+permissions:
+  contents: read
+jobs:
+  e2e:
+    strategy: { fail-fast: false, matrix: { mode: [flow, guards, tool] } }
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - name: Install deps and download the published installer
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts > install.log 2>&1 & P=$!
+          gh release download v1.4.321 --repo stablyai/orca --pattern orca-windows-setup.exe --dir scratch-e2e
+          wait $P || { tail -30 install.log; exit 1; }
+      - name: Run
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scratch-e2e/run.ps1 -mode ${{ matrix.mode }}; exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: 'shots-${{ matrix.mode }}', path: scratch-e2e/shots, retention-days: 3 }
